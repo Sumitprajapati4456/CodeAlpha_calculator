@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Calculator — CodeAlpha Task 2</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0c10;
+      --panel:     #111418;
+      --surface:   #181c22;
+      --border:    #1e2530;
+      --accent:    #ffffff; 
+      --accent2:   #ff3e6c;
+      --op:        #ffd166;
+      --eq:        #00e5ff;
+      --text:      #e0f4ff;
+      --muted:     #4a5568;
+      --glow:      0 0 18px rgba(0,229,255,.35);
+      --glow-op:   0 0 18px rgba(255,209,102,.35);
+      --glow-eq:   0 0 28px rgba(0,229,255,.6);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Orbitron', monospace;
+      overflow: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(55, 85, 88, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      animation: gridPan 18s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes gridPan { to { background-position: 48px 48px; } }
+
+    /* Floating orbs */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 320px 200px at 15% 20%, rgba(0,229,255,.06) 0%, transparent 70%),
+        radial-gradient(ellipse 260px 180px at 85% 80%, rgba(255,62,108,.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ── CALCULATOR SHELL ── */
+    .calc-wrap {
+      position: relative;
+      z-index: 1;
+    }
+
+    .calc {
+      width: 340px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px 28px;
+      box-shadow:
+        0 0 0 1px rgba(0,229,255,.08),
+        0 24px 80px rgba(0,0,0,.7),
+        inset 0 1px 0 rgba(255,255,255,.04);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Top chrome line */
+    .calc::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 20%; right: 20%; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: .6;
+    }
+
+    /* Brand label */
+    .brand {
+      text-align: center;
+      font-size: 9px;
+      letter-spacing: 6px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 20px;
+      position: relative;
+    }
+    .brand span { color: var(--accent); }
+
+    /* ── DISPLAY ── */
+    .display {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px 14px;
+      margin-bottom: 20px;
+      min-height: 100px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 2px 12px rgba(0,0,0,.4);
+    }
+
+    .display::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(160deg, rgba(0,229,255,.03) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .expression {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+      text-align: right;
+      letter-spacing: 1px;
+      transition: opacity .15s;
+      word-break: break-all;
+    }
+
+    .main-display {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 38px;
+      font-weight: 700;
+      color: var(--text);
+      text-align: right;
+      letter-spacing: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: color .15s;
+      line-height: 1.1;
+    }
+
+    .main-display.flash {
+      animation: flashPulse .18s ease;
+    }
+    @keyframes flashPulse {
+      0%   { color: var(--accent); text-shadow: var(--glow); }
+      100% { color: var(--text); text-shadow: none; }
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 2px; height: 34px;
+      background: var(--accent);
+      margin-left: 3px;
+      vertical-align: middle;
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* ── KEYBOARD HINT ── */
+    .kb-hint {
+      text-align: center;
+      font-size: 8px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      margin-bottom: 16px;
+      opacity: .7;
+    }
+
+    /* ── BUTTONS GRID ── */
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    /* Base button */
+    .btn {
+      height: 64px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 18px;
+      cursor: pointer;
+      transition: background .12s, transform .08s, box-shadow .12s, border-color .12s;
+      position: relative;
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at center, rgba(255,255,255,.12) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity .12s;
+    }
+    .btn:active::after { opacity: 1; }
+    .btn:active { transform: scale(.93); }
+
+    /* Number buttons */
+    .btn-num {
+      background: #161a20;
+      border-color: #222831;
+    }
+    .btn-num:hover {
+      background: #1c2028;
+      border-color: rgba(0,229,255,.3);
+      box-shadow: var(--glow);
+    }
+
+    /* Operator buttons */
+    .btn-op {
+      color: var(--op);
+      background: rgba(255,209,102,.06);
+      border-color: rgba(255,209,102,.2);
+      font-size: 22px;
+    }
+    .btn-op:hover {
+      background: rgba(255,209,102,.12);
+      border-color: rgba(255,209,102,.5);
+      box-shadow: var(--glow-op);
+    }
+
+    /* Clear / special */
+    .btn-clear {
+      color: var(--accent2);
+      background: rgba(255,62,108,.06);
+      border-color: rgba(255,62,108,.2);
+      font-size: 13px;
+      letter-spacing: 1px;
+    }
+    .btn-clear:hover {
+      background: rgba(255,62,108,.14);
+      border-color: rgba(255,62,108,.5);
+      box-shadow: 0 0 18px rgba(255,62,108,.35);
+    }
+
+    .btn-back {
+      color: var(--accent2);
+      background: rgba(255,62,108,.04);
+      border-color: rgba(255,62,108,.15);
+      font-size: 20px;
+    }
+    .btn-back:hover {
+      background: rgba(255,62,108,.1);
+      border-color: rgba(255,62,108,.4);
+    }
+
+    /* Toggle +/- and % */
+    .btn-util {
+      color: #a0b4c8;
+      background: rgba(160,180,200,.05);
+      border-color: rgba(160,180,200,.15);
+      font-size: 15px;
+    }
+    .btn-util:hover {
+      background: rgba(160,180,200,.1);
+      border-color: rgba(160,180,200,.35);
+    }
+
+    /* Equals — full width bottom */
+    .btn-eq {
+      grid-column: span 2;
+      background: var(--eq);
+      color: #001a22;
+      border-color: var(--eq);
+      font-family: 'Orbitron', monospace;
+      font-size: 22px;
+      font-weight: 900;
+      box-shadow: 0 4px 20px rgba(0,229,255,.25);
+      letter-spacing: 2px;
+    }
+    .btn-eq:hover {
+      background: #33eeff;
+      box-shadow: var(--glow-eq);
+      transform: translateY(-1px);
+    }
+    .btn-eq:active { transform: scale(.93) translateY(0); }
+
+    /* Zero wide */
+    .btn-zero { grid-column: span 2; font-size: 18px; }
+
+    /* Active operator highlight */
+    .btn-op.active {
+      background: rgba(255,209,102,.2);
+      border-color: var(--op);
+      box-shadow: var(--glow-op);
+      color: #fff;
+    }
+
+    /* Error state */
+    .main-display.error { color: var(--accent2); font-size: 24px; }
+
+    /* ── RESULT HISTORY STRIP ── */
+    .history {
+      margin-top: 18px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      min-height: 14px;
+      text-align: right;
+      opacity: .7;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+
+<div class="calc-wrap">
+  <div class="calc">
+    <div class="brand"><span>CODE ALPHA</span> <span>· SUMIT</span> </div>
+
+    <div class="display">
+      <div class="expression" id="expression"></div>
+      <div class="main-display" id="mainDisplay">0<span class="cursor"></span></div>
+    </div>
+
+    <div class="kb-hint">⌨ KEYBOARD SUPPORTED</div>
+
+    <div class="buttons" id="buttons">
+      <!-- Row 1 -->
+      <button class="btn btn-clear" data-action="clear">AC</button>
+      <button class="btn btn-util"  data-action="toggle-sign">+/−</button>
+      <button class="btn btn-util"  data-action="percent">%</button>
+      <button class="btn btn-op"    data-action="operator" data-val="÷">÷</button>
+
+      <!-- Row 2 -->
+      <button class="btn btn-num" data-action="digit" data-val="7">7</button>
+      <button class="btn btn-num" data-action="digit" data-val="8">8</button>
+      <button class="btn btn-num" data-action="digit" data-val="9">9</button>
+      <button class="btn btn-op"  data-action="operator" data-val="×">×</button>
+
+      <!-- Row 3 -->
+      <button class="btn btn-num" data-action="digit" data-val="4">4</button>
+      <button class="btn btn-num" data-action="digit" data-val="5">5</button>
+      <button class="btn btn-num" data-action="digit" data-val="6">6</button>
+      <button class="btn btn-op"  data-action="operator" data-val="−">−</button>
+
+      <!-- Row 4 -->
+      <button class="btn btn-num" data-action="digit" data-val="1">1</button>
+      <button class="btn btn-num" data-action="digit" data-val="2">2</button>
+      <button class="btn btn-num" data-action="digit" data-val="3">3</button>
+      <button class="btn btn-op"  data-action="operator" data-val="+">+</button>
+
+      <!-- Row 5 -->
+      <button class="btn btn-num btn-zero" data-action="digit" data-val="0">0</button>
+      <button class="btn btn-num" data-action="decimal">.</button>
+      <button class="btn btn-eq"  data-action="equals">=</button>
+    </div>
+
+    <div class="history" id="history"></div>
+  </div>
+</div>
+
+<script>
+  /* ── STATE ── */
+  let currentVal   = '0';
+  let previousVal  = '';
+  let operator     = null;
+  let shouldReset  = false;
+  let lastHistory  = '';
+  let justEqualed  = false;
+
+  /* ── DOM ── */
+  const mainDisplay = document.getElementById('mainDisplay');
+  const expression  = document.getElementById('expression');
+  const historyEl   = document.getElementById('history');
+  const opButtons   = document.querySelectorAll('.btn-op');
+
+  /* ── RENDER ── */
+  function render(flash = false) {
+    const cursor = '<span class="cursor"></span>';
+
+    let display = currentVal;
+    if (display.length > 12) display = parseFloat(display).toExponential(4);
+
+    mainDisplay.innerHTML = display + cursor;
+    mainDisplay.className = 'main-display' + (flash ? ' flash' : '');
+
+    // Remove animation class so it can re-trigger
+    if (flash) setTimeout(() => mainDisplay.classList.remove('flash'), 200);
+
+    // Highlight active operator
+    opButtons.forEach(b => {
+      b.classList.toggle('active', b.dataset.val === operator && !shouldReset && !justEqualed);
+    });
+
+    // Expression line
+    if (operator && previousVal !== '') {
+      expression.textContent = `${formatNum(previousVal)} ${operator}`;
+    } else {
+      expression.textContent = '';
+    }
+
+    // History
+    historyEl.textContent = lastHistory;
+  }
+
+  function formatNum(n) {
+    const num = parseFloat(n);
+    if (isNaN(num)) return n;
+    return num.toLocaleString('en-US', { maximumFractionDigits: 10 });
+  }
+
+  /* ── ARITHMETIC ── */
+  function calculate(a, op, b) {
+    a = parseFloat(a); b = parseFloat(b);
+    switch (op) {
+      case '+': return a + b;
+      case '−': return a - b;
+      case '×': return a * b;
+      case '÷': return b === 0 ? 'Error' : a / b;
+      default:  return b;
+    }
+  }
+
+  /* ── ACTIONS ── */
+  function inputDigit(d) {
+    if (shouldReset) {
+      currentVal = d;
+      shouldReset = false;
+    } else {
+      if (currentVal === '0' && d !== '.') currentVal = d;
+      else if (currentVal.length < 15) currentVal += d;
+    }
+    justEqualed = false;
+    render();
+  }
+
+  function inputDecimal() {
+    if (shouldReset) { currentVal = '0.'; shouldReset = false; }
+    else if (!currentVal.includes('.')) currentVal += '.';
+    justEqualed = false;
+    render();
+  }
+
+  function inputOperator(op) {
+    if (operator && !shouldReset) {
+      const result = calculate(previousVal, operator, currentVal);
+      if (result === 'Error') { currentVal = 'Error'; operator = null; render(true); return; }
+      currentVal = String(parseFloat(result.toFixed(10)));
+      lastHistory = `${formatNum(previousVal)} ${operator} ${formatNum(String(parseFloat(currentVal)))}`;
+    }
+    previousVal = currentVal;
+    operator    = op;
+    shouldReset = true;
+    justEqualed = false;
+    render();
+  }
+
+  function equate() {
+    if (!operator || previousVal === '') return;
+    const a = previousVal, op = operator, b = currentVal;
+    const result = calculate(a, op, b);
+    if (result === 'Error') {
+      currentVal  = 'Error';
+      lastHistory = `${formatNum(a)} ${op} ${formatNum(b)} = Error`;
+      operator = null; previousVal = ''; shouldReset = true;
+      render(true); return;
+    }
+    const r = parseFloat(result.toFixed(10));
+    lastHistory = `${formatNum(a)} ${op} ${formatNum(b)} = ${formatNum(String(r))}`;
+    currentVal  = String(r);
+    operator    = null;
+    previousVal = '';
+    shouldReset = true;
+    justEqualed = true;
+    render(true);
+  }
+
+  function clearAll() {
+    currentVal  = '0';
+    previousVal = '';
+    operator    = null;
+    shouldReset = false;
+    justEqualed = false;
+    lastHistory = '';
+    render();
+  }
+
+  function toggleSign() {
+    if (currentVal === '0' || currentVal === 'Error') return;
+    currentVal = currentVal.startsWith('-') ? currentVal.slice(1) : '-' + currentVal;
+    render();
+  }
+
+  function percent() {
+    if (currentVal === 'Error') return;
+    currentVal = String(parseFloat(currentVal) / 100);
+    render();
+  }
+
+  /* ── BUTTON CLICKS ── */
+  document.getElementById('buttons').addEventListener('click', e => {
+    const btn = e.target.closest('.btn');
+    if (!btn) return;
+    const { action, val } = btn.dataset;
+    switch (action) {
+      case 'digit':       inputDigit(val);    break;
+      case 'decimal':     inputDecimal();     break;
+      case 'operator':    inputOperator(val); break;
+      case 'equals':      equate();           break;
+      case 'clear':       clearAll();         break;
+      case 'toggle-sign': toggleSign();       break;
+      case 'percent':     percent();          break;
+    }
+  });
+
+  /* ── KEYBOARD SUPPORT ── */
+  document.addEventListener('keydown', e => {
+    if (e.key >= '0' && e.key <= '9') inputDigit(e.key);
+    else if (e.key === '.') inputDecimal();
+    else if (e.key === '+') inputOperator('+');
+    else if (e.key === '-') inputOperator('−');
+    else if (e.key === '*') inputOperator('×');
+    else if (e.key === '/') { e.preventDefault(); inputOperator('÷'); }
+    else if (e.key === 'Enter' || e.key === '=') equate();
+    else if (e.key === 'Escape') clearAll();
+    else if (e.key === 'Backspace') {
+      if (currentVal.length > 1 && !shouldReset) currentVal = currentVal.slice(0, -1);
+      else currentVal = '0';
+      render();
+    }
+    else if (e.key === '%') percent();
+  });
+
+  /* ── INIT ── */
+  render();
+</script>
+</body>
+</html>
